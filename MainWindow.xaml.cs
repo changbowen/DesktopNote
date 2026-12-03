@@ -52,6 +52,9 @@ namespace DesktopNote
         private DispatcherTimer DockTimer;
         private DispatcherTimer UndockTimer;
         private bool IsResizing;
+        //work area of the monitor this note is currently on. Refreshed before every dock/undock,
+        //so notes on different monitors don't share one global rect.
+        private Rect DockScreenRect;
 
 
         public MainWindow(Setting setting)
@@ -99,37 +102,37 @@ namespace DesktopNote
         internal void DockToSide(bool changePos = false)
         {
             if (DockedTo != DockStatus.None) return;
+            DockScreenRect = new GetCurrentMonitor().GetInfo(this);
 
             double toval;
             DependencyProperty tgtpro;
             double pad = 15d;
             DockStatus dockto;
             if (changePos) {
-                App.CurrScrnRect = new GetCurrentMonitor().GetInfo(this);
-                if (Left <= App.CurrScrnRect.Left) //dock left
+                if (Left <= DockScreenRect.Left) //dock left
                 {
-                    toval = App.CurrScrnRect.Left - ActualWidth + pad;
+                    toval = DockScreenRect.Left - ActualWidth + pad;
                     tgtpro = LeftProperty;
                     dockto = DockStatus.Left;
                 }
 
-                else if (Left + ActualWidth >= App.CurrScrnRect.Right) //dock right
+                else if (Left + ActualWidth >= DockScreenRect.Right) //dock right
                 {
-                    toval = App.CurrScrnRect.Right - pad;
+                    toval = DockScreenRect.Right - pad;
                     tgtpro = LeftProperty;
                     dockto = DockStatus.Right;
                 }
 
-                else if (Top <= App.CurrScrnRect.Top) //dock top
+                else if (Top <= DockScreenRect.Top) //dock top
                 {
-                    toval = App.CurrScrnRect.Top - ActualHeight + pad;
+                    toval = DockScreenRect.Top - ActualHeight + pad;
                     tgtpro = TopProperty;
                     dockto = DockStatus.Top;
                 }
 
-                else if (Top + ActualHeight >= App.CurrScrnRect.Bottom) //dock bottom
+                else if (Top + ActualHeight >= DockScreenRect.Bottom) //dock bottom
                 {
-                    toval = App.CurrScrnRect.Bottom - pad;
+                    toval = DockScreenRect.Bottom - pad;
                     tgtpro = TopProperty;
                     dockto = DockStatus.Bottom;
                 }
@@ -144,19 +147,19 @@ namespace DesktopNote
                 dockto = LastDockedTo;
                 switch (LastDockedTo) {
                     case DockStatus.Left:
-                        toval = App.CurrScrnRect.Left - ActualWidth + pad;
+                        toval = DockScreenRect.Left - ActualWidth + pad;
                         tgtpro = LeftProperty;
                         break;
                     case DockStatus.Right:
-                        toval = App.CurrScrnRect.Right - pad;
+                        toval = DockScreenRect.Right - pad;
                         tgtpro = LeftProperty;
                         break;
                     case DockStatus.Top:
-                        toval = App.CurrScrnRect.Top - ActualHeight + pad;
+                        toval = DockScreenRect.Top - ActualHeight + pad;
                         tgtpro = TopProperty;
                         break;
                     case DockStatus.Bottom:
-                        toval = App.CurrScrnRect.Bottom - pad;
+                        toval = DockScreenRect.Bottom - pad;
                         tgtpro = TopProperty;
                         break;
                     default:
@@ -166,6 +169,13 @@ namespace DesktopNote
 
             var anim_move = new DoubleAnimation(toval, new Duration(new TimeSpan(0, 0, 0, 0, 500))) {
                 EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            //when the animation ends, write the target value to the local property and clear the animation,
+            //so the animated value doesn't keep overriding Left/Top and block dragging afterwards.
+            var move_target_prop = tgtpro;
+            anim_move.Completed += (s, e) => {
+                BeginAnimation(move_target_prop, null);
+                SetValue(move_target_prop, toval);
             };
             var anim_fade = new DoubleAnimation(0.4, new Duration(new TimeSpan(0, 0, 0, 0, 300))) {
                 BeginTime = new TimeSpan(0, 0, 0, 0, 200)
@@ -181,32 +191,33 @@ namespace DesktopNote
         internal void UnDock()
         {
             if (!DockedTo.Docked()) return; //not docked
+            DockScreenRect = new GetCurrentMonitor().GetInfo(this);
 
             double toval;
             DependencyProperty tgtpro;
             //double pad = 15d;
             DockStatus dockto;
-            if (DockedTo == DockStatus.Left) //Me.Left = App.CurrScrnRect.left - Me.ActualWidth + pad Then
+            if (DockedTo == DockStatus.Left) //Me.Left = DockScreenRect.left - Me.ActualWidth + pad Then
             {
-                toval = App.CurrScrnRect.Left;
+                toval = DockScreenRect.Left;
                 tgtpro = LeftProperty;
                 dockto = DockStatus.None;
             }
-            else if (DockedTo == DockStatus.Right) //Me.Left = App.CurrScrnRect.right - pad Then
+            else if (DockedTo == DockStatus.Right) //Me.Left = DockScreenRect.right - pad Then
             {
-                toval = App.CurrScrnRect.Right - ActualWidth;
+                toval = DockScreenRect.Right - ActualWidth;
                 tgtpro = LeftProperty;
                 dockto = DockStatus.None;
             }
-            else if (DockedTo == DockStatus.Top) //Me.Top = App.CurrScrnRect.top - Me.ActualHeight + pad Then
+            else if (DockedTo == DockStatus.Top) //Me.Top = DockScreenRect.top - Me.ActualHeight + pad Then
             {
-                toval = App.CurrScrnRect.Top;
+                toval = DockScreenRect.Top;
                 tgtpro = TopProperty;
                 dockto = DockStatus.None;
             }
-            else if (DockedTo == DockStatus.Bottom) //Me.Top = App.CurrScrnRect.bottom - pad Then
+            else if (DockedTo == DockStatus.Bottom) //Me.Top = DockScreenRect.bottom - pad Then
             {
-                toval = App.CurrScrnRect.Bottom - ActualHeight;
+                toval = DockScreenRect.Bottom - ActualHeight;
                 tgtpro = TopProperty;
                 dockto = DockStatus.None;
             }
